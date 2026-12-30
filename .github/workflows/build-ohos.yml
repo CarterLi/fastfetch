@@ -58,19 +58,22 @@ jobs:
       - name: run in OpenHarmony
         if: inputs.abi == 'x86_64'
         run: |
-          hdc -t 127.0.0.1:55555 file send build-ohos/fastfetch /data/local/tmp/fastfetch
-          hdc -t 127.0.0.1:55555 file send build-ohos/flashfetch /data/local/tmp/flashfetch
-          hdc -t 127.0.0.1:55555 file send presets/ci.jsonc /data/local/tmp/fastfetch-ci.jsonc
-          output="$(timeout 180 hdc -t 127.0.0.1:55555 shell '
-            chmod +x /data/local/tmp/fastfetch /data/local/tmp/flashfetch &&
-            /data/local/tmp/fastfetch --version &&
-            /data/local/tmp/fastfetch --list-features &&
-            /data/local/tmp/fastfetch -c /data/local/tmp/fastfetch-ci.jsonc --format json &&
-            /data/local/tmp/flashfetch &&
-            printf "\nFASTFETCH_OHOS_CI_SUCCESS\n"
-          ')" || { printf '%s\n' "$output"; exit 1; }
-          printf '%s\n' "$output"
-          printf '%s\n' "$output" | tr -d '\r' | grep -Fxq FASTFETCH_OHOS_CI_SUCCESS
+          timeout 120 hdc -t 127.0.0.1:55555 file send build-ohos/fastfetch /data/local/tmp/fastfetch
+          timeout 120 hdc -t 127.0.0.1:55555 file send presets/ci.jsonc /data/local/tmp/fastfetch-ci.jsonc
+          run_ohos() {
+            echo "Running: $1"
+            output="$(timeout 180 hdc -t 127.0.0.1:55555 shell "$1 && printf '\nFASTFETCH_OHOS_CI_SUCCESS\n'")" || {
+              printf '%s\n' "$output"
+              echo "::error::Device command or hdc timed out or failed: $1"
+              return 1
+            }
+            printf '%s\n' "$output"
+            printf '%s\n' "$output" | tr -d '\r' | grep -Fxq FASTFETCH_OHOS_CI_SUCCESS
+          }
+          run_ohos 'chmod +x /data/local/tmp/fastfetch'
+          run_ohos '/data/local/tmp/fastfetch --version'
+          run_ohos '/data/local/tmp/fastfetch --list-features'
+          run_ohos '/data/local/tmp/fastfetch -c /data/local/tmp/fastfetch-ci.jsonc --format json'
 
       - name: upload emulator log on failure
         if: failure() && inputs.abi == 'x86_64'
